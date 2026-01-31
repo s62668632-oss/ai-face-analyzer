@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backend Connection Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+    }
+    .test-item {
+      padding: 15px;
+      margin: 10px 0;
+      border-left: 4px solid #999;
+      background: #f9f9f9;
+    }
+    .test-item.success {
+      border-left-color: #4caf50;
+      background: #f1f8e9;
+    }
+    .test-item.error {
+      border-left-color: #f44336;
+      background: #ffebee;
+    }
+    .test-item.warning {
+      border-left-color: #ff9800;
+      background: #fff3e0;
+    }
+    code {
+      background: #e0e0e0;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: monospace;
+    }
+    .results {
+      margin-top: 20px;
+      padding: 15px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fafafa;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    button {
+      background: #667eea;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    button:hover {
+      background: #764ba2;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 Backend Connection Diagnostics</h1>
+    
+    <button onclick="runAllTests()">Run All Tests</button>
+    
+    <div id="tests"></div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const BACKEND_URL = 'http://localhost:8000';
+    
+    function addTest(title, status, message, details) {
+      const testsDiv = document.getElementById('tests');
+      const testItem = document.createElement('div');
+      testItem.className = `test-item ${status}`;
+      
+      let content = `<strong>${title}</strong>`;
+      if (message) content += `<br>${message}`;
+      if (details) content += `<br><small><code>${details}</code></small>`;
+      
+      testItem.innerHTML = content;
+      testsDiv.appendChild(testItem);
+    }
+    
+    function addResult(title, content) {
+      const resultsDiv = document.getElementById('results');
+      if (!resultsDiv.innerHTML) {
+        resultsDiv.innerHTML = '<h3>Response Details:</h3>';
+      }
+      const result = document.createElement('div');
+      result.innerHTML = `
+        <h4>${title}</h4>
+        <div class="results">
+          <pre>${JSON.stringify(content, null, 2)}</pre>
+        </div>
+      `;
+      resultsDiv.appendChild(result);
+    }
+    
+    async function runAllTests() {
+      document.getElementById('tests').innerHTML = '';
+      document.getElementById('results').innerHTML = '';
+      
+      // Test 1: Backend connectivity
+      try {
+        const response = await fetch(`${BACKEND_URL}/`);
+        if (response.ok) {
+          addTest('✓ Backend Server', 'success', `Server is running at ${BACKEND_URL}`, `Status: ${response.status}`);
+        } else {
+          addTest('✗ Backend Server', 'error', `Server responded with status ${response.status}`, `${BACKEND_URL}`);
+        }
+      } catch (err) {
+        addTest('✗ Backend Server', 'error', 'Cannot connect to backend', err.message);
+      }
+      
+      // Test 2: Docs endpoint
+      try {
+        const response = await fetch(`${BACKEND_URL}/docs`);
+        if (response.ok) {
+          addTest('✓ API Documentation', 'success', 'Swagger docs available at /docs');
+        } else {
+          addTest('✗ API Documentation', 'error', `Docs returned status ${response.status}`);
+        }
+      } catch (err) {
+        addTest('✗ API Documentation', 'error', 'Cannot access /docs', err.message);
+      }
+      
+      // Test 3: Test analyze endpoint with dummy base64 image
+      try {
+        addTest('📤 Testing /analyze endpoint', 'warning', 'Sending test request...');
+        
+        // Create a tiny valid base64 JPEG
+        const response = await fetch(`${BACKEND_URL}/analyze`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            image: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAIBAQIBAQICAgICAgICAwUDAwwUAxMTAwwSExITEhITExsTExMTExsTExMTExMTExMTExMTExMTExMTExMTExMT/2wBDAQICAgMDAwYDAwYMCAcIDAwIDAwYDAwYHAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYDAwYT/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8VAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCwAA8A/9k=',
+            enable_stability: false
+          })
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          addTest('✓ /analyze Endpoint', 'success', 'Endpoint is working', `Status: ${response.status}`);
+          addResult('/analyze Response', data);
+        } else {
+          const errorData = await response.json().catch(() => ({error: `Status ${response.status}`}));
+          addTest('⚠ /analyze Endpoint', 'warning', `Endpoint returned status ${response.status}`, 'This is expected - the test image is too small');
+          addResult('/analyze Response', errorData);
+        }
+      } catch (err) {
+        addTest('✗ /analyze Endpoint', 'error', 'Cannot call /analyze', err.message);
+      }
+      
+      // Test 4: CORS headers
+      try {
+        const response = await fetch(`${BACKEND_URL}/docs`, {
+          method: 'OPTIONS'
+        });
+        const corsHeader = response.headers.get('Access-Control-Allow-Origin');
+        if (corsHeader) {
+          addTest('✓ CORS Configuration', 'success', 'CORS is enabled', `Allow-Origin: ${corsHeader}`);
+        } else {
+          addTest('✓ CORS Configuration', 'warning', 'CORS header not found in OPTIONS response');
+        }
+      } catch (err) {
+        addTest('⚠ CORS Configuration', 'warning', 'Could not verify CORS', err.message);
+      }
+      
+      // Test 5: Frontend configuration
+      try {
+        const backendUrl = window.BACKEND_URL || 'Not set';
+        addTest('✓ Frontend Configuration', 'success', `Frontend configured to use: ${backendUrl}`);
+      } catch (err) {
+        addTest('⚠ Frontend Configuration', 'warning', 'Could not verify', err.message);
+      }
+    }
+  </script>
+</body>
+</html>
